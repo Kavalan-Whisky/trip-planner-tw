@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>旅遊行程規劃器 · Taiwan Trip Planner</title>
+<meta name="description" content="台灣多日旅遊行程規劃：景點庫、每日時間軸、預算試算與分享連結。">
+<style>
+:root{--bg:#f2f7f5;--card:#fff;--ink:#22332e;--muted:#6d8078;--accent:#177e6c;--accent2:#e08a2e;--line:#dce8e2;--soft:#eef6f2}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header{background:linear-gradient(135deg,#0d5c4e,#177e6c 55%,#3fa98f);color:#fff;padding:28px 18px 22px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+header h1{margin:0;font-size:clamp(26px,6vw,40px)}header p{margin:6px 0 0;opacity:.92}
+main{padding:18px 0 8px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 16px;box-shadow:0 2px 10px rgba(20,90,70,.06)}
+h2{margin:0 0 6px;font-size:20px}h3{margin:0;font-size:17px}.muted{color:var(--muted);font-size:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1}
+input,select{padding:9px 10px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff;color:var(--ink);min-width:0}
+button{border:0;border-radius:10px;padding:9px 14px;font-size:15px;cursor:pointer;background:var(--accent);color:#fff;font-weight:600}
+button.ghost{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+button.small{padding:5px 10px;font-size:13px}button.del{background:none;color:#b0483a;padding:2px 6px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 14px;cursor:pointer;font-size:14px}
+.chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.spots{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.spots{grid-template-columns:1fr 1fr}}@media(min-width:960px){.spots{grid-template-columns:repeat(3,1fr)}}
+.spot{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--soft)}
+.spot b{font-size:16px}.tag{display:inline-block;background:#fff;border:1px solid var(--line);border-radius:99px;padding:1px 9px;font-size:12px;margin-right:5px;color:var(--muted)}
+.day{border-top:4px solid var(--accent)}
+ol.plan{list-style:none;margin:12px 0;padding:0}
+ol.plan li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px;margin:0 0 8px;background:#fff}
+ol.plan li.dragging{opacity:.45}ol.plan li.over{border-color:var(--accent2)}
+.time{font-variant-numeric:tabular-nums;font-weight:700;color:var(--accent);white-space:nowrap;font-size:14px}
+ol.plan li>span.nm{flex:1;min-width:0}ol.plan li>span.nm small{display:block;color:var(--muted)}
+.plan input[type=number]{width:74px;padding:5px 7px;font-size:14px}
+.handle{cursor:grab;color:var(--muted);touch-action:none}
+.budget{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:10px}
+.budget label{font-size:13px;color:var(--muted);display:block}.budget input{width:100%;margin-top:3px}
+.stat{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.stat b{font-size:19px;display:block;color:var(--accent)}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(min-width:760px){.form{grid-template-columns:repeat(4,1fr)}}
+a{color:var(--accent)}
+footer{color:var(--muted);font-size:13px;padding:10px 16px 34px;max-width:1100px;margin:0 auto}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#22332e;color:#fff;padding:10px 18px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity.25s;z-index:9;max-width:92vw;text-align:center}
+.toast.show{opacity:1}
+@media print{header{background:#fff;color:#000}.no-print,button,.chips{display:none!important}.card{box-shadow:none;break-inside:avoid}body{background:#fff}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>🧭 旅遊行程規劃器</h1><p>挑景點、排天數、算預算，一鍵產生分享連結。</p></div></header>
+<main class="wrap">
+<section class="card no-print">
+<h2>🔍 景點庫</h2>
+<p class="muted">內建 <span id="spotCount"></span> 個台灣景點（北／中／南／東／離島）。建議停留時間與費用為概估，僅供參考。</p>
+<div class="row">
+<input id="search" type="text" placeholder="搜尋景點或城市…" class="grow" style="flex:2">
+<select id="catFilter" aria-label="分類篩選"></select>
+<label class="muted">加入到
+<select id="targetDay" aria-label="加入到哪一天"></select></label>
+</div>
+<div class="chips" id="regionChips"></div>
+<div class="spots" id="spotGrid"></div>
+<p class="muted" id="spotEmpty" hidden>找不到符合的景點，換個關鍵字試試。</p>
+</section>
+
+<section class="card no-print">
+<h2>✏️ 新增自訂景點</h2>
+<div class="form">
+<input id="cName" type="text" placeholder="名稱（必填）" maxlength="40">
+<input id="cCity" type="text" placeholder="城市" maxlength="20">
+<input id="cDur" type="number" min="0.5" step="0.5" value="2" aria-label="停留小時">
+<input id="cCost" type="number" min="0" step="50" value="0" aria-label="費用（元）">
+</div>
+<p class="muted">停留時間（小時）與費用（元／人）如上，加入到上方選定的天數。</p>
+<button id="cAdd">加入行程</button>
+</section>
+
+<div class="row" style="margin-bottom:14px">
+<h2 class="grow" style="margin:0">🗓️ 我的行程</h2>
+<strong id="grandTotal"></strong>
+</div>
+<div id="days"></div>
+<div class="row no-print" style="margin-bottom:16px">
+<button id="addDayBtn">＋ 新增一天</button>
+<button id="shareBtn" class="ghost">🔗 複製分享連結</button>
+<button id="copyBtn" class="ghost">📋 複製行程文字</button>
+<button id="downloadBtn" class="ghost">⬇️ 下載.txt</button>
+<button id="printBtn" class="ghost">🖨️ 列印</button>
+<button id="resetBtn" class="ghost">↺ 重置</button>
+</div>
+</main>
+<footer><p><strong>免責聲明：</strong>景點資訊、建議停留時間、費用與交通緩衝皆為概估，僅供參考；實際開放時間、票價與路況請以官方公告為準，出發前請再次確認。行程資料僅儲存在您的瀏覽器（localStorage）或您分享的連結中，不會上傳至伺服器。</p></footer>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+/* [名稱, 城市, 區域, 分類, 建議停留小時, 概估費用元/人] */
+var RAW=[
+["台北101","台北","北","地標",2,600],["故宮博物院","台北","北","文化",3,350],
+["九份老街","新北","北","老街",3,300],["淡水老街","新北","北","老街",2.5,250],
+["陽明山國家公園","台北","北","自然",4,100],["野柳地質公園","新北","北","自然",2,120],
+["十分瀑布","新北","北","自然",2,0],["象山步道","台北","北","自然",1.5,0],
+["西門町","台北","北","美食購物",2.5,400],["北投溫泉","台北","北","溫泉",3,600],
+["基隆廟口夜市","基隆","北","美食購物",2,350],["大溪老街","桃園","北","老街",2.5,300],
+["新竹城隍廟","新竹","北","美食購物",2,300],["礁溪溫泉","宜蘭","北","溫泉",3,500],
+["日月潭","南投","中","自然",5,500],["清境農場","南投","中","自然",4,200],
+["逢甲夜市","台中","中","美食購物",2.5,400],["高美濕地","台中","中","自然",2,0],
+["彩虹眷村","台中","中","文化",1,0],["鹿港老街","彰化","中","老街",3,300],
+["溪頭自然教育園區","南投","中","自然",4,200],["阿里山森林遊樂區","嘉義","中","自然",6,300],
+["武嶺","南投","中","自然",1.5,0],["審計新村","台中","中","美食購物",2,300],
+["勝興車站","苗栗","中","文化",2,100],["八卦山大佛","彰化","中","文化",1.5,0],
+["妖怪村","南投","中","老街",2,250],
+["赤崁樓","台南","南","文化",1.5,70],["安平古堡","台南","南","文化",1.5,70],
+["神農街","台南","南","老街",1.5,200],["駁二藝術特區","高雄","南","文化",3,200],
+["旗津老街","高雄","南","海灘",3,300],["蓮池潭","高雄","南","文化",2,0],
+["墾丁大街","屏東","南","美食購物",2.5,500],["鵝鑾鼻燈塔","屏東","南","地標",1.5,60],
+["台江國家公園","台南","南","自然",3,200],["奇美博物館","台南","南","文化",3,200],
+["佛光山佛陀紀念館","高雄","南","文化",3,0],["六合夜市","高雄","南","美食購物",2,350],
+["文化路夜市","嘉義","南","美食購物",2,300],["國立海洋生物博物館","屏東","南","文化",4,450],
+["太魯閣國家公園","花蓮","東","自然",5,100],["七星潭","花蓮","東","海灘",1.5,0],
+["清水斷崖","花蓮","東","自然",1,0],["池上伯朗大道","台東","東","自然",2.5,200],
+["三仙台","台東","東","自然",2,0],["知本溫泉","台東","東","溫泉",3,500],
+["鹿野高台","台東","東","自然",2.5,0],["東大門夜市","花蓮","東","美食購物",2,350],
+["鐵花村","台東","東","文化",2,200],["雲山水","花蓮","東","自然",2,100],
+["蘇澳冷泉","宜蘭","東","溫泉",2,200],
+["澎湖跨海大橋","澎湖","離島","地標",1,0],["七美雙心石滬","澎湖","離島","自然",2,300],
+["吉貝嶼","澎湖","離島","海灘",4,600],["馬公天后宮","澎湖","離島","文化",1.5,0],
+["莒光樓","金門","離島","文化",1.5,0],["翟山坑道","金門","離島","文化",1.5,0],
+["芹壁聚落","馬祖","離島","老街",2.5,100],["藍眼淚（季節限定）","馬祖","離島","自然",2,500],
+["朝日溫泉","綠島","離島","溫泉",2.5,200],["東清灣","蘭嶼","離島","海灘",2,0],
+["花瓶岩","小琉球","離島","海灘",1,0],["龜山島","宜蘭","離島","自然",4,1500]
+];
+var SPOTS=RAW.map(function(r,i){return{id:"s"+i,name:r[0],city:r[1],region:r[2],cat:r[3],duration:r[4],cost:r[5]};});
+var REGIONS=["全部","北","中","南","東","離島"];
+var KEY="tripPlannerTwV1";
+function num(v){v=Number(v);return isFinite(v)&&v>0?v:0;}
+function newDay(){return{start:"09:00",buffer:30,items:[],food:800,lodging:1800,transport:500};}
+function defaultState(){
+var d1=newDay(),d2=newDay();
+d1.items=[spotItem(SPOTS[0]),spotItem(SPOTS[8])];
+d2.items=[spotItem(SPOTS[2])];
+return{days:[d1,d2]};
+}
+function spotItem(s){return{name:s.name,city:s.city,cat:s.cat,duration:s.duration,cost:s.cost,custom:false};}
+var state=defaultState();
+var ui={region:"全部",cat:"全部",q:""};
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+function sanitize(s){
+if(!s||!Array.isArray(s.days)||!s.days.length)return null;
+var days=s.days.slice(0,30).map(function(d){
+d=d||{};
+return{start:/^\d{1,2}:\d{2}$/.test(d.start)?d.start:"09:00",
+buffer:Math.min(240,num(d.buffer)),
+items:(Array.isArray(d.items)?d.items:[]).slice(0,40).map(function(it){
+it=it||{};
+return{name:String(it.name||"未命名").slice(0,60),city:String(it.city||"").slice(0,30),
+cat:String(it.cat||"自訂").slice(0,20),
+duration:Math.min(24,Math.max(0.25,num(it.duration)||1)),
+cost:num(it.cost),custom:!!it.custom};
+}),food:num(d.food),lodging:num(d.lodging),transport:num(d.transport)};
+});
+return{days:days};
+}
+function load(){
+if(location.hash&&location.hash.length>1){
+var fromHash=decodeHash(location.hash);
+if(fromHash){state=fromHash;save();return "hash";}
+}
+try{var s=sanitize(JSON.parse(localStorage.getItem(KEY)||"null"));
+if(s)state=s;}catch(e){}
+return "storage";
+}
+function encodeHash(st){
+var json=JSON.stringify(st||state);
+var b64=btoa(unescape(encodeURIComponent(json)));
+return b64.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function decodeHash(hash){
+try{
+var b64=String(hash||"").replace(/^#/,"").replace(/-/g,"+").replace(/_/g,"/");
+while(b64.length%4)b64+="=";
+var json=decodeURIComponent(escape(atob(b64)));
+return sanitize(JSON.parse(json));
+}catch(e){return null;}
+}
+function shareUrl(){
+return location.href.split("#")[0]+"#"+encodeHash(state);
+}
+function filterSpots(q,region,cat){
+q=String(q||"").trim().toLowerCase();
+return SPOTS.filter(function(s){
+if(region&&region!=="全部"&&s.region!==region)return false;
+if(cat&&cat!=="全部"&&s.cat!==cat)return false;
+if(q&&(s.name+" "+s.city+" "+s.cat).toLowerCase().indexOf(q)<0)return false;
+return true;
+});
+}
+function addSpotToDay(spotId,dayIdx){
+var s=SPOTS.filter(function(x){return x.id===spotId;})[0];
+var day=state.days[dayIdx];if(!s||!day)return null;
+var it=spotItem(s);day.items.push(it);save();render();return it;
+}
+function addCustomSpot(dayIdx,data){
+data=data||{};var name=String(data.name||"").trim();
+var day=state.days[dayIdx];if(!name||!day)return null;
+var it={name:name,city:String(data.city||"").trim(),cat:"自訂",
+duration:Math.min(24,Math.max(0.25,num(data.duration)||1)),
+cost:num(data.cost),custom:true};
+day.items.push(it);save();render();return it;
+}
+function removeItem(dayIdx,idx){
+var day=state.days[dayIdx];if(!day||idx<0||idx>=day.items.length)return null;
+var r=day.items.splice(idx,1)[0];save();render();return r;
+}
+function moveItem(dayIdx,from,to){
+var day=state.days[dayIdx];if(!day)return false;
+if(from<0||from>=day.items.length||to<0||to>=day.items.length)return false;
+if(from===to)return true;
+var it=day.items.splice(from,1)[0];
+day.items.splice(to,0,it);save();render();return true;
+}
+function addDay(){state.days.push(newDay());save();render();return state.days.length;}
+function removeDay(idx){
+if(state.days.length<=1||idx<0||idx>=state.days.length)return false;
+state.days.splice(idx,1);save();render();return true;
+}
+function parseTime(t){var p=String(t||"09:00").split(":");return (Number(p[0])||0)*60+(Number(p[1])||0);}
+function fmtTime(mins){
+mins=Math.round(mins);
+var h=Math.floor(mins/60),m=mins%60;
+var suffix=h>=24?"（次日）":"";h=h%24;
+return (h<10?"0":"")+h+":"+(m<10?"0":"")+m+suffix;
+}
+function timeline(day){
+var t=parseTime(day.start),out=[];
+day.items.forEach(function(it,i){
+if(i>0)t+=num(day.buffer);
+var start=t,end=t+num(it.duration)*60;
+out.push({name:it.name,startMin:start,endMin:end,start:fmtTime(start),end:fmtTime(end)});
+t=end;
+});
+return out;
+}
+function dayBudget(day){
+var tickets=day.items.reduce(function(a,it){return a+num(it.cost);},0);
+var food=num(day.food),lodging=num(day.lodging),transport=num(day.transport);
+return{tickets:tickets,food:food,lodging:lodging,transport:transport,
+total:tickets+food+lodging+transport};
+}
+function totalBudget(){
+var sum={tickets:0,food:0,lodging:0,transport:0,total:0};
+state.days.forEach(function(d){var b=dayBudget(d);
+sum.tickets+=b.tickets;sum.food+=b.food;sum.lodging+=b.lodging;
+sum.transport+=b.transport;sum.total+=b.total;});
+return sum;
+}
+function mapsUrl(item){
+return "https://www.google.com/maps/search/?api=1&query="+
+encodeURIComponent(item.name+(item.city?" "+item.city:""));
+}
+function exportText(){
+var lines=["🧭 台灣旅遊行程（共 "+state.days.length+" 天）"];
+state.days.forEach(function(day,di){
+var b=dayBudget(day),tl=timeline(day);
+lines.push("","== 第 "+(di+1)+" 天 == "+day.start+" 出發 · 預算 NT$ "+b.total.toLocaleString("en-US")+
+"（門票 "+b.tickets+"／餐飲 "+b.food+"／住宿 "+b.lodging+"／交通 "+b.transport+"）");
+if(!day.items.length)lines.push("（尚未安排景點）");
+day.items.forEach(function(it,i){
+lines.push(tl[i].start+"–"+tl[i].end+" "+it.name+(it.city?"（"+it.city+"）":"")+
+" · "+it.duration+" 小時 · NT$ "+num(it.cost));
+});
+});
+var t=totalBudget();
+lines.push("","總預算：NT$ "+t.total.toLocaleString("en-US")+"（每人概估，僅供參考）");
+lines.push("分享連結："+shareUrl());
+return lines.join("\n");
+}
+function reset(force){
+if(!force){var ok=false;try{ok=window.confirm("確定要重置行程嗎？");}catch(e){}
+if(!ok)return false;}
+state=defaultState();try{localStorage.removeItem(KEY);}catch(e){}
+try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}
+save();render();return true;
+}
+function fmt(n){return "NT$ "+Math.round(n).toLocaleString("en-US");}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function toast(msg){var t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");
+setTimeout(function(){t.classList.remove("show");},2000);}
+function renderSpots(){
+var list=filterSpots(ui.q,ui.region,ui.cat);
+document.getElementById("spotGrid").innerHTML=list.map(function(s){
+return '<div class="spot"><b>'+esc(s.name)+'</b><div style="margin:5px 0">'+
+'<span class="tag">'+s.region+'部</span><span class="tag">'+esc(s.city)+'</span><span class="tag">'+esc(s.cat)+'</span></div>'+
+'<div class="muted">建議 '+s.duration+' 小時 · 約 '+fmt(s.cost)+'</div>'+
+'<div class="row" style="margin-top:8px"><button class="small" data-add-spot="'+s.id+'">＋ 加入行程</button>'+
+'<a href="'+mapsUrl(s)+'" target="_blank" rel="noopener">Google Maps</a></div></div>';
+}).join("");
+document.getElementById("spotEmpty").hidden=list.length>0;
+document.getElementById("regionChips").innerHTML=REGIONS.map(function(r){
+var label=r==="全部"?"全部":(r==="離島"?"離島":r+"部");
+return '<button class="chip'+(ui.region===r?" on":"")+'" data-region="'+r+'">'+label+"</button>";
+}).join("");
+}
+function render(){
+document.getElementById("spotCount").textContent=SPOTS.length;
+var sel=document.getElementById("targetDay"),prev=sel.value;
+sel.innerHTML=state.days.map(function(_,i){
+return '<option value="'+i+'">第 '+(i+1)+" 天</option>";}).join("");
+if(prev!==""&&Number(prev)<state.days.length)sel.value=prev;
+renderSpots();
+var tb=totalBudget();
+document.getElementById("grandTotal").textContent="總預算 "+fmt(tb.total)+"／人";
+document.getElementById("days").innerHTML=state.days.map(function(day,di){
+var b=dayBudget(day),tl=timeline(day);
+var items=day.items.map(function(it,i){
+return '<li draggable="true" data-day="'+di+'" data-idx="'+i+'">'+
+'<span class="handle" title="拖曳排序">⠿</span>'+
+'<span class="time">'+tl[i].start+"<br>"+tl[i].end+'</span>'+
+'<span class="nm"><strong>'+esc(it.name)+'</strong><small>'+esc(it.city||"")+
+(it.custom?" · 自訂":"")+' · <a href="'+mapsUrl(it)+'" target="_blank" rel="noopener">地圖</a></small></span>'+
+'<label class="muted">時<input type="number" min="0.25" step="0.5" value="'+it.duration+'" data-dur="'+di+"-"+i+'" aria-label="停留小時"></label>'+
+'<label class="muted">元<input type="number" min="0" step="50" value="'+it.cost+'" data-cost="'+di+"-"+i+'" aria-label="費用"></label>'+
+'<span class="no-print"><button class="small ghost" data-up="'+di+"-"+i+'" title="上移">↑</button> '+
+'<button class="small ghost" data-down="'+di+"-"+i+'" title="下移">↓</button> '+
+'<button class="del" data-remove="'+di+"-"+i+'" title="移除">✕</button></span></li>';
+}).join("");
+return '<section class="card day"><div class="row"><h3 class="grow">第 '+(di+1)+' 天</h3>'+
+'<label class="muted">出發 <input type="time" value="'+day.start+'" data-start="'+di+'"></label>'+
+'<label class="muted">交通緩衝（分）<input type="number" min="0" max="240" step="5" value="'+day.buffer+'" data-buffer="'+di+'" style="width:76px"></label>'+
+(state.days.length>1?'<button class="small ghost no-print" data-remove-day="'+di+'">刪除這天</button>':"")+
+'</div><ol class="plan">'+(items||'<li class="muted">尚未安排景點，從上方景點庫加入吧。</li>')+'</ol>'+
+'<div class="budget">'+
+'<div class="stat"><b data-day-tickets="'+di+'">'+fmt(b.tickets)+'</b><span class="muted">門票（景點費用合計）</span></div>'+
+'<div><label>餐飲（元）</label><input type="number" min="0" step="100" value="'+day.food+'" data-budget="food-'+di+'"></div>'+
+'<div><label>住宿（元）</label><input type="number" min="0" step="100" value="'+day.lodging+'" data-budget="lodging-'+di+'"></div>'+
+'<div><label>交通（元）</label><input type="number" min="0" step="100" value="'+day.transport+'" data-budget="transport-'+di+'"></div>'+
+'<div class="stat"><b data-day-total="'+di+'">'+fmt(b.total)+'</b><span class="muted">當日小計</span></div>'+
+'</div></section>';
+}).join("");
+}
+/* filters */
+var cats=["全部"];SPOTS.forEach(function(s){if(cats.indexOf(s.cat)<0)cats.push(s.cat);});
+document.getElementById("catFilter").innerHTML=cats.map(function(c){
+return '<option value="'+c+'">'+(c==="全部"?"全部分類":c)+"</option>";}).join("");
+document.getElementById("search").addEventListener("input",function(ev){ui.q=ev.target.value;renderSpots();});
+document.getElementById("catFilter").addEventListener("change",function(ev){ui.cat=ev.target.value;renderSpots();});
+document.getElementById("regionChips").addEventListener("click",function(ev){
+if(ev.target.dataset.region){ui.region=ev.target.dataset.region;renderSpots();}
+});
+document.getElementById("spotGrid").addEventListener("click",function(ev){
+var id=ev.target.dataset.addSpot;if(!id)return;
+var di=Number(document.getElementById("targetDay").value||0);
+if(addSpotToDay(id,di))toast("已加入第 "+(di+1)+" 天");
+});
+document.getElementById("cAdd").addEventListener("click",function(){
+var di=Number(document.getElementById("targetDay").value||0);
+var it=addCustomSpot(di,{name:document.getElementById("cName").value,
+city:document.getElementById("cCity").value,
+duration:document.getElementById("cDur").value,
+cost:document.getElementById("cCost").value});
+if(it){document.getElementById("cName").value="";toast("已加入自訂景點");}
+else toast("請輸入景點名稱");
+});
+var daysEl=document.getElementById("days");
+daysEl.addEventListener("click",function(ev){
+var t=ev.target;
+function pair(v){return v.split("-").map(Number);}
+if(t.dataset.up){var p=pair(t.dataset.up);moveItem(p[0],p[1],p[1]-1);}
+else if(t.dataset.down){var p2=pair(t.dataset.down);moveItem(p2[0],p2[1],p2[1]+1);}
+else if(t.dataset.remove){var p3=pair(t.dataset.remove);removeItem(p3[0],p3[1]);}
+else if(t.dataset.removeDay!=null){removeDay(Number(t.dataset.removeDay));}
+});
+daysEl.addEventListener("change",function(ev){
+var t=ev.target;
+function pair(v){return v.split("-").map(Number);}
+if(t.dataset.start!=null){state.days[Number(t.dataset.start)].start=t.value||"09:00";}
+else if(t.dataset.buffer!=null){state.days[Number(t.dataset.buffer)].buffer=Math.min(240,num(t.value));}
+else if(t.dataset.dur){var p=pair(t.dataset.dur);
+state.days[p[0]].items[p[1]].duration=Math.min(24,Math.max(0.25,num(t.value)||1));}
+else if(t.dataset.cost){var p2=pair(t.dataset.cost);
+state.days[p2[0]].items[p2[1]].cost=num(t.value);}
+else if(t.dataset.budget){var parts=t.dataset.budget.split("-");
+state.days[Number(parts[1])][parts[0]]=num(t.value);}
+else return;
+save();render();
+});
+/* HTML5 drag reorder within a day */
+var dragFrom=null;
+daysEl.addEventListener("dragstart",function(ev){
+var li=ev.target.closest("li[data-day]");if(!li)return;
+dragFrom={day:Number(li.dataset.day),idx:Number(li.dataset.idx)};
+li.classList.add("dragging");
+try{ev.dataTransfer.setData("text/plain",dragFrom.day+"-"+dragFrom.idx);
+ev.dataTransfer.effectAllowed="move";}catch(e){}
+});
+daysEl.addEventListener("dragover",function(ev){
+var li=ev.target.closest("li[data-day]");if(!li||!dragFrom)return;
+if(Number(li.dataset.day)!==dragFrom.day)return;
+ev.preventDefault();li.classList.add("over");
+});
+daysEl.addEventListener("dragleave",function(ev){
+var li=ev.target.closest("li[data-day]");if(li)li.classList.remove("over");
+});
+daysEl.addEventListener("drop",function(ev){
+var li=ev.target.closest("li[data-day]");if(!li||!dragFrom)return;
+ev.preventDefault();
+if(Number(li.dataset.day)===dragFrom.day)
+moveItem(dragFrom.day,dragFrom.idx,Number(li.dataset.idx));
+dragFrom=null;
+});
+daysEl.addEventListener("dragend",function(){dragFrom=null;render();});
+document.getElementById("addDayBtn").addEventListener("click",function(){addDay();toast("已新增一天");});
+function copyText(text,msg){
+function done(){toast(msg);}
+if(navigator.clipboard&&navigator.clipboard.writeText){
+navigator.clipboard.writeText(text).then(done,function(){fallback();});
+}else fallback();
+function fallback(){
+var ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);
+ta.select();try{document.execCommand("copy");}catch(e){}
+document.body.removeChild(ta);done();
+}
+}
+document.getElementById("shareBtn").addEventListener("click",function(){
+var url=shareUrl();
+try{history.replaceState(null,"","#"+encodeHash(state));}catch(e){}
+copyText(url,"分享連結已複製（行程編碼在網址中）");
+});
+document.getElementById("copyBtn").addEventListener("click",function(){copyText(exportText(),"已複製行程文字");});
+document.getElementById("downloadBtn").addEventListener("click",function(){
+try{
+var blob=new Blob([exportText()],{type:"text/plain;charset=utf-8"});
+var a=document.createElement("a");a.href=URL.createObjectURL(blob);
+a.download="taiwan-trip.txt";document.body.appendChild(a);a.click();
+document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(a.href);},500);
+toast("已下載.txt");
+}catch(e){toast("此瀏覽器不支援下載，請用複製文字");}
+});
+document.getElementById("printBtn").addEventListener("click",function(){try{window.print();}catch(e){}});
+document.getElementById("resetBtn").addEventListener("click",function(){if(reset(false))toast("已重置");});
+load();render();
+window.__app={SPOTS:SPOTS,REGIONS:REGIONS,filterSpots:filterSpots,
+addSpotToDay:addSpotToDay,addCustomSpot:addCustomSpot,removeItem:removeItem,
+moveItem:moveItem,addDay:addDay,removeDay:removeDay,timeline:timeline,
+dayBudget:dayBudget,totalBudget:totalBudget,encodeHash:encodeHash,decodeHash:decodeHash,
+shareUrl:shareUrl,mapsUrl:mapsUrl,exportText:exportText,fmtTime:fmtTime,reset:reset,render:render,
+get state(){return state;}};
+</script>
+</body>
+</html>
